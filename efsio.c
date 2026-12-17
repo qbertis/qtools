@@ -327,6 +327,33 @@ return lerrno;
 }
 
 //******************************************************
+//*  Переименование файла/каталога
+//******************************************************
+int efs_rename(char* oldname, char* newname) {
+
+int iolen;
+int lerrno;
+char req[256];
+int oldlen;
+
+if (oldname == 0 || newname == 0) {
+  efs_errno=9997;
+  return -1;
+}
+oldlen=strlen(oldname);
+if ((oldlen + strlen(newname) + 2) > (int)sizeof(req)) {
+  efs_errno=9997;
+  return -1;
+}
+strcpy(req, oldname);
+strcpy(req + oldlen + 1, newname);
+iolen=send_efs_cmd(EFS2_DIAG_RENAME,req,oldlen + 1 + strlen(newname) + 1,&lerrno);
+if (iolen == -1) return -1;
+efs_errno=lerrno;
+return lerrno;
+}
+
+//******************************************************
 //* Подготовка к снятию полного дампа EFS
 //******************************************************
 int efs_prep_factimage() {

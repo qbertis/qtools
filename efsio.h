@@ -133,6 +133,7 @@ int efs_write(int fd,char* buf, int size, int offset);
 int efs_rmdir(char* dirname);
 int efs_unlink(char* name);
 int efs_mkdir(char* name, int mode);
+int efs_rename(char* oldname, char* newname);
 int efs_prep_factimage();
 int efs_factimage_start();
 int efs_factimage_read(int state, int sent, int map, int data, struct efs_factimage_rsp* rsp);

@@ -590,7 +590,8 @@ enum{
   MODE_GETFILE,
   MODE_WRITEFILE,
   MODE_DELFILE,
-  MODE_MKDIR
+  MODE_MKDIR,
+  MODE_RENAME
 }; 
 
 
@@ -616,7 +617,7 @@ char devname[50]="/dev/ttyUSB0";
 char devname[50]="";
 #endif
 
-while ((opt = getopt(argc, argv, "hp:o:ab:g:l:rt:w:e:fm:")) != -1) {
+while ((opt = getopt(argc, argv, "hp:o:ab:g:l:rt:w:e:fm:n:")) != -1) {
   switch (opt) {
    case 'h': 
     printf("\n  Утилита предназначена для работы с разделом efs \n\
@@ -634,7 +635,8 @@ while ((opt = getopt(argc, argv, "hp:o:ab:g:l:rt:w:e:fm:")) != -1) {
 -wf file path - записывает указанный файл по указанному пути\n\
 -ef file  - удаляет указанный файл\n\
 -ed dir   - удаляет указанный каталог\n\
--md dir   - создает каталог с указанными правами доступа\n\n\
+-md dir   - создает каталог с указанными правами доступа\n\
+-nf old new - переименовывает файл или каталог\n\n\
 * Ключи-модификаторы:\n\
 -r        - обработка всех подкаталогов при выводе листинга\n\
 -f        - вывод полного пути к каждому каталогу при просмотре дерева\n\
@@ -788,6 +790,19 @@ while ((opt = getopt(argc, argv, "hp:o:ab:g:l:rt:w:e:fm:")) != -1) {
        return;
      }
      break;
+
+  // ==== Ключ переименования ====
+   case 'n':
+     if (mode != -1) {
+       printf("\n В командной строке задано более 1 ключа режима работы\n");
+       return;
+     }  
+     mode=MODE_RENAME;
+     if (*optarg != 'f') {
+       printf("\n Недопустимый ключ n%c",*optarg);
+       return;
+     }
+     break;
    
  //===================== Вспомогательные ключи ====================    
       
@@ -937,6 +952,18 @@ switch (mode) {
     if (efs_mkdir(argv[optind],7) != 0) {
       printf("\nОшибка создания каталога %s, код %d",argv[optind],efs_get_errno());
     }  
+    break;
+
+//============================================================================  
+// Переименование файла/каталога
+  case MODE_RENAME:
+    if (optind >= (argc-1)) {
+      printf("\n Недостаточно параметров в командной строке (нужно: старое_имя новое_имя)");
+      break;
+    }
+    if (efs_rename(argv[optind],argv[optind+1]) != 0) {
+      printf("\nОшибка переименования %s -> %s, код %d",argv[optind],argv[optind+1],efs_get_errno());
+    }
     break;
     
 //============================================================================  
