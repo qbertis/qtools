@@ -8,7 +8,7 @@
 //%%%%%%%%%  Общие переменные %%%%%%%%%%%%%%%%
 
 unsigned int fixname=0;   // индикатор явного уазания имени файла
-char filename[50];        // имя выходного файла
+char filename[256];        // имя выходного файла
 
 char* fbuf;  // буфер для файловых операций
 
@@ -417,58 +417,90 @@ return fi.size;
 unsigned int write_file(char* file, char* path) {	
 
 struct efs_filestat fi;
-int i,blk;
-FILE* in;
 long filesize;
+long pos;
+int blk;
+FILE* in;
 int fd;
+int wr;
 
 efs_close(1);
 
 // готовим имя выходного файла
 
-strcpy(filename,path);
+strncpy(filename,path,sizeof(filename)-1);
+filename[sizeof(filename)-1]=0;
 
 // проверяем существование файла
 
 switch (efs_stat(filename,&fi)) {
    case 1:
-     printf("\nОбъект %s уже существует\n",filename);
-     return 0;
+     // файл уже существует - перезапишем его содержимое
+     break;
  
    case 2: // каталог
-     strcat(filename,"/");
-     strcat(filename,file);
+     strncat(filename,"/",sizeof(filename)-strlen(filename)-1);
+     strncat(filename,file,sizeof(filename)-strlen(filename)-1);
+     break;
 }    
 
 // читаем файл в буфер
-in=fopen(file,"r");
+in=fopen(file,"rb");
 if (in == 0) {
   printf("\n ошибка открытия файла %s",file);
   return 0;
 }  
-fseek(in,0,SEEK_END);
+if (fseek(in,0,SEEK_END) != 0) {
+  printf("\n ошибка позиционирования файла %s",file);
+  fclose(in);
+  return 0;
+}
 filesize=ftell(in);
+if (filesize < 0) {
+  printf("\n ошибка определения размера файла %s",file);
+  fclose(in);
+  return 0;
+}
 fbuf=malloc(filesize);
+if (fbuf == 0 && filesize != 0) {
+  printf("\n ошибка выделения памяти для файла %s",file);
+  fclose(in);
+  return 0;
+}
 fseek(in,0,SEEK_SET);
-fread(fbuf,1,filesize,in);
+if (filesize > 0 && fread(fbuf,1,filesize,in) != (size_t)filesize) {
+  printf("\n ошибка чтения файла %s",file);
+  free(fbuf);
+  fclose(in);
+  return 0;
+}
 fclose(in);
 
-fd=efs_open(filename,O_CREAT);
+fd=efs_open(filename,O_WRONLY|O_CREAT|O_TRUNC);
 if (fd == -1) {
-  printf("\nОшибка открытия файла %s на запись",filename);
+  printf("\nОшибка открытия файла %s на запись (errno=%i)",filename,efs_get_errno());
+  free(fbuf);
   return 0;
 }
 
-blk=512;
-for (i=0;i<(filesize);i+=512) {
- if ((i+512) > filesize) {
-   blk=filesize-i;
+for (pos=0; pos<filesize; ) {
+ blk=filesize-pos;
+ if (blk > 512) blk=512;
+ wr=efs_write(fd, fbuf+pos, blk, pos);
+ if (wr != blk) {
+   printf("\nОшибка записи файла %s на смещении %ld: записано %i из %i (errno=%i)",filename,pos,wr,blk,efs_get_errno());
+   free(fbuf);
+   efs_close(fd);
+   return 0;
  }
- efs_write(fd, fbuf+i, blk, i);
+ pos+=wr;
  usleep(3000);
 }
 free(fbuf);
-efs_close(fd);
+if (efs_close(fd) != 0) {
+  printf("\nОшибка закрытия файла %s (errno=%i)",filename,efs_get_errno());
+  return 0;
+}
 return 1;
 }
 
@@ -502,7 +534,7 @@ unsigned int flen;
 char* fnpos;
 FILE* out;
 struct stat fs;
-char filename[200];
+char filename[256];
 
 flen=readfile(name);
 if (flen == 0) {
@@ -517,18 +549,19 @@ else fnpos++;
 
 if (dst == 0) {
   // не указан выходной каталог или файл
-  strcpy(filename,fnpos);
+  strncpy(filename,fnpos,sizeof(filename)-1);
+  filename[sizeof(filename)-1]=0;
 }
 else {
   // выходной каталог или файл указан
   if ((stat(dst,&fs) == 0) && S_ISDIR(fs.st_mode)) {
     // выходной файл является каталогом
-    strcpy(filename,dst);
-    strcat(filename,"/");
-    strcat(filename,fnpos);
+    snprintf(filename,sizeof(filename),"%s/%s",dst,fnpos);
+  } else {
+    // выходной файл не существует или является регулярным файлом
+    strncpy(filename,dst,sizeof(filename)-1);
+    filename[sizeof(filename)-1]=0;
   }
-  // выходной файл не существует или является регулярным файлом
-  else strcpy(filename,dst);
 }      
 out=fopen(filename,"w");
 if (out == 0) {
@@ -548,7 +581,7 @@ void main(int argc, char* argv[]) {
 unsigned int opt;
 int i;
 struct efs_filestat fi;
-char filename[100];
+char filename[256];
   
 enum{
   MODE_BACK_EFS,
@@ -612,7 +645,8 @@ while ((opt = getopt(argc, argv, "hp:o:ab:g:l:rt:w:e:fm:")) != -1) {
     return;
     
    case 'o':
-     strcpy(filename,optarg);
+     strncpy(filename,optarg,sizeof(filename)-1);
+     filename[sizeof(filename)-1]=0;
      fixname=1;
      break;
    //  === группа ключей backup ==

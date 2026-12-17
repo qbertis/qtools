@@ -39,14 +39,21 @@ void set_altflag(int val) {
 //****************************************************
 int send_efs_cmd(int cmd,void* reqbuf,int reqlen, void* respbuf) {
 
-char cmdbuf[200]={0x4b, 0x13,0,0};
+unsigned char cmdbuf[4+8+8192];
 int iolen;
-char iobuf[4096];
+unsigned char iobuf[4096];
 
+if (reqlen < 0) reqlen = 0;
+if (reqlen > (int)sizeof(cmdbuf) - 4) {
+  efs_errno=9997;
+  return -1;
+}
+memset(cmdbuf,0,4);
+cmdbuf[0]=0x4b;
+cmdbuf[1]=efs_altflag ? 0x3e : 0x13;
 cmdbuf[2]=cmd;
-if (efs_altflag) cmdbuf[1]=0x3e;
-if (reqbuf != 0) memcpy(cmdbuf+4,reqbuf,reqlen);
-iolen=send_cmd_base((unsigned char*)cmdbuf,reqlen+4, iobuf, 0);
+if (reqbuf != 0 && reqlen > 0) memcpy(cmdbuf+4,reqbuf,reqlen);
+iolen=send_cmd_base(cmdbuf,reqlen+4, iobuf, 0);
 if (iolen == 0) {
   efs_errno=9998;
   return -1;
@@ -248,9 +255,8 @@ int efs_write(int fd,char* buf, int size, int offset) {
 struct {
   int32 fd;                /* File descriptor                              */
   uint32 offset;           /* Offset in bytes from the origin              */
-  char data[8192];        /* The data to be written                       */
-} req;					   /* Значение размера data[] - "от балды".        */
-						   /* Видимо, здесь должен быть макс. размер файла EFS */
+  char data[1024];         /* one EFS write chunk                          */
+} req;
 struct  {
   int32 fd;                /* File descriptor                              */
   uint32 offset;           /* Requested offset in bytes from the origin    */
@@ -259,6 +265,8 @@ struct  {
 } rsp;  
 int iolen;
 
+if (size < 0) size = 0;
+if (size > (int)sizeof(req.data)) size = sizeof(req.data);
 req.fd=fd;
 req.offset=offset;
 memcpy(req.data,buf,size);
